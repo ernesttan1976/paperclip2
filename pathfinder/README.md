@@ -36,6 +36,6 @@ The source brief intentionally leaves deployment-specific adapter/model settings
 
 ## References
 
-- Source setup brief: [`paperclip_setup.md`](../paperclip_setup.md)
+- Source setup brief: [`paperclip_setup.md`](paperclip_setup.md)
 - [Agent Companies specification](https://agentcompanies.io/specification)
 - [Paperclip](https://github.com/paperclipai/paperclip)

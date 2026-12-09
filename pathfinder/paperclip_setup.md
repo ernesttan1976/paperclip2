@@ -1,4 +1,4 @@
-# Paperclip Setup — Independent Product Studio
+# Paperclip Setup — Pathfinder Tech Studio
 
 ## 1. Company mission
 
