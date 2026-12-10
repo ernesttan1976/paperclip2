@@ -18,6 +18,11 @@ services:
     # backstop if something leaks anyway — the container hits its own limit and
     # dies visibly rather than starving the host of pids.
     pids_limit: 2048
+    # Codex's local filesystem sandbox uses bubblewrap with nested user/network
+    # namespaces. Docker's default capability set prevents those namespaces.
+    # Keep the container unprivileged; this capability is needed by local Codex.
+    cap_add:
+      - SYS_ADMIN
     # Includes the shared 30s adapter-settlement window and final cleanup.
     stop_grace_period: 90s
     ports:

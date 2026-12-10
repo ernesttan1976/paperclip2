@@ -181,6 +181,7 @@ Build and run Paperclip in Docker:
 ```sh
 docker build -t paperclip-local .
 docker run --name paperclip \
+  --cap-add SYS_ADMIN \
   -p 3100:3100 \
   -e HOST=0.0.0.0 \
   -e PAPERCLIP_HOME=/paperclip \

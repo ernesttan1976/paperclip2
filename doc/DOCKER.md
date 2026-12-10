@@ -167,6 +167,7 @@ anonymously, never writes it, and exports and publishes nothing.
 ```sh
 docker build -t paperclip-local . && \
 docker run --name paperclip \
+  --cap-add SYS_ADMIN \
   -p 3100:3100 \
   -e HOST=0.0.0.0 \
   -e PAPERCLIP_HOME=/paperclip \
@@ -343,6 +344,13 @@ Notes:
 
 - The image provides the CLI and Python prerequisites for local subscription sign-in.
 - Adapter environment checks in Paperclip surface missing authentication or CLI prerequisites.
+- Native local Codex runs use bubblewrap's nested user/network namespaces. The
+  Compose files add `SYS_ADMIN` to allow that sandbox inside the container while
+  keeping the container itself unprivileged. Add `--cap-add SYS_ADMIN` when
+  using `docker run` directly. The Linux host must still permit unprivileged user
+  namespaces; on Debian, check `kernel.unprivileged_userns_clone` and
+  `user.max_user_namespaces` if bubblewrap continues to report that namespace
+  creation is not permitted.
 
 ## Podman Quadlet (systemd)
 
