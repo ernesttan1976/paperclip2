@@ -1,6 +1,7 @@
 import { measureRunPhase } from "./execution-preparation-timing.js";
-import { promises as fs } from "node:fs";
+import { createReadStream, createWriteStream, promises as fs } from "node:fs";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import type { Db } from "@paperclipai/db";
 import type { CompanySkillVersionFileInventoryEntry } from "@paperclipai/shared";
 import { skillPackageStore, type StoredSkillVersion } from "./skill-package-store.js";
@@ -102,9 +103,9 @@ export function skillPackageRuntime(db: Db) {
         for (const file of files) {
           const target = path.join(staging, file.path);
           await fs.mkdir(path.dirname(target), { recursive: true });
-          if (file.generated) await fs.writeFile(target, file.generated);
-          else await fs.copyFile(path.join(root, file.sourcePath!), target);
-          await fs.chmod(target, file.executable ? 0o555 : 0o444);
+          const mode = file.executable ? 0o555 : 0o444;
+          if (file.generated) await fs.writeFile(target, file.generated, { flag: "wx", mode });
+          else await pipeline(createReadStream(path.join(root, file.sourcePath!)), createWriteStream(target, { flags: "wx", mode }));
         }
         if (!await verifySkillPackageDirectory(staging, files)) throw new Error("Prepared skill version failed integrity verification");
         await fs.rm(directory, { recursive: true, force: true });

@@ -94,6 +94,28 @@ describePostgres("immutable skill version cache", () => {
     expect(upstream).not.toHaveBeenCalled();
   });
 
+  it("materializes repository skill versions on filesystems that reject chmod", async () => {
+    const f = await fixture();
+    const version = f.versions[0]!;
+    const entry = await f.resolve(version.id);
+    const paths = skillVersionCachePaths(f.companyId, f.skillId, version.id);
+    await fs.rm(paths.directory, { recursive: true, force: true });
+
+    const chmod = fs.chmod.bind(fs);
+    vi.spyOn(fs, "chmod").mockImplementation(async (filename, mode) => {
+      if (String(filename).startsWith(path.dirname(paths.directory) + path.sep)) {
+        throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+      }
+      return chmod(filename, mode);
+    });
+
+    const rebuilt = await f.resolve(version.id);
+    expect(rebuilt).toMatchObject({ sourceStatus: "available", source: entry.source });
+    expect(await fs.readFile(path.join(rebuilt.source!, "SKILL.md"), "utf8")).toContain("Saved revision 1");
+    expect((await fs.stat(path.join(rebuilt.source!, ".paperclip-repository/scripts/example.sh"))).mode & 0o111).toBe(0o111);
+    expect((await fs.stat(path.join(rebuilt.source!, "SKILL.md"))).mode & 0o222).toBe(0);
+  });
+
   it.each(["latest", "pinned"] as const)("does not materialize %s repository versions while listing agent skills", async selection => {
     const f = await fixture();
     const version = f.versions[selection === "pinned" ? 0 : 1]!;
