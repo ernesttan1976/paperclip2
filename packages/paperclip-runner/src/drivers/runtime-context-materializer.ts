@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import {
   chmod,
-  cp,
   lstat,
   mkdir,
   open,
@@ -88,6 +87,40 @@ function yamlNameValue(name: string): string {
   return /^[A-Za-z0-9._-]+$/u.test(name) ? name : JSON.stringify(name);
 }
 
+async function copyRuntimeSkillTree(source: string, target: string): Promise<void> {
+  const sourceStat = await lstat(source);
+  if (sourceStat.isSymbolicLink()) {
+    throw new Error("runtime context asset contains a symlink");
+  }
+  if (sourceStat.isDirectory()) {
+    await mkdir(target, { mode: 0o700 });
+    for (const entry of await readdir(source)) {
+      await copyRuntimeSkillTree(join(source, entry), join(target, entry));
+    }
+    return;
+  }
+  if (!sourceStat.isFile()) {
+    throw new Error("runtime context asset contains an unsupported file");
+  }
+
+  const sourceHandle = await open(
+    source,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
+  );
+  try {
+    const openedSource = await sourceHandle.stat();
+    if (!openedSource.isFile()) {
+      throw new Error("runtime context asset must be a regular file");
+    }
+    // Keep staged files owner-writable while their runtime name is aligned.
+    // The final read/execute-only modes are applied by protectStagedTree.
+    const mode = (openedSource.mode & 0o555) | 0o600;
+    await writeFile(target, await sourceHandle.readFile(), { mode });
+  } finally {
+    await sourceHandle.close();
+  }
+}
+
 async function alignSkillRuntimeName(
   skillRoot: string,
   runtimeName: string,
@@ -124,7 +157,6 @@ async function alignSkillRuntimeName(
   lines.splice(nameIndex, nameEnd - nameIndex, `${indent}name: ${yamlNameValue(runtimeName)}${eol}`);
   const aligned = opening[0] + lines.join("") + rest.slice(closing.index);
   if (aligned === markdown) return;
-  await chmod(skillFile, 0o644);
   await writeFile(skillFile, aligned, { mode: 0o644 });
 }
 
@@ -308,13 +340,8 @@ export async function materializeNativeRuntimeSkills(
   try {
     for (const skill of context?.skills ?? []) {
       const target = safeMaterializationTarget(stagingHome, skill.runtimeName);
-      await cp(skill.bundle.rootPath, target, {
-        recursive: true,
-        force: false,
-        errorOnExist: true,
-        dereference: false,
-        verbatimSymlinks: true,
-      });
+      await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+      await copyRuntimeSkillTree(skill.bundle.rootPath, target);
       await assertSafeTree(target);
       await alignSkillRuntimeName(target, skill.runtimeName);
       await protectStagedTree(target);

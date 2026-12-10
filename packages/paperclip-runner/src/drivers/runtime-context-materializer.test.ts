@@ -147,6 +147,36 @@ describe("runtime context materialization", () => {
     expect(config).not.toContain("unassigned");
   });
 
+  it("copies read-only skill assets without restoring source modes during the copy", async () => {
+    const root = await mkdtemp(join(tmpdir(), "paperclip-runtime-readonly-"));
+    roots.push(root);
+    const assigned = join(root, "assigned-source");
+    const instructions = join(root, "instructions-source");
+    const codexHome = join(root, "codex-home");
+    await mkdir(join(assigned, "references"), { recursive: true });
+    await mkdir(instructions);
+    const skillFile = join(assigned, "SKILL.md");
+    const executable = join(assigned, "references", "run.sh");
+    await writeFile(skillFile, "---\nname: source-name\n---\n# Assigned\n");
+    await writeFile(executable, "#!/bin/sh\nexit 0\n");
+    await writeFile(join(instructions, "AGENTS.md"), "Instructions\n");
+    await chmod(skillFile, 0o444);
+    await chmod(executable, 0o555);
+
+    await prepareIsolatedCodexHome({
+      context: context(assigned, instructions, "group/assigned"),
+      codexHome,
+    });
+
+    const materializedSkill = join(codexHome, "skills", "group", "assigned");
+    await expect(readFile(join(materializedSkill, "SKILL.md"), "utf8"))
+      .resolves.toBe('---\nname: "group/assigned"\n---\n# Assigned\n');
+    expect((await stat(join(materializedSkill, "SKILL.md"))).mode & 0o222)
+      .toBe(0);
+    expect((await stat(join(materializedSkill, "references", "run.sh"))).mode & 0o111)
+      .toBe(0o111);
+  });
+
   it("preserves a managed provider while excluding ambient auth, hooks, and tool configuration", async () => {
     const root = await mkdtemp(join(tmpdir(), "paperclip-routing-home-"));
     roots.push(root);
